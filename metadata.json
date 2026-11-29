@@ -1,0 +1,6 @@
+{
+  "name": "RUKI (RUK!) - Ruangan Kita SMK Negeri 46 Jakarta",
+  "description": "Sistem Manajemen & Peminjaman Ruangan SMKN 46 Jakarta dengan monitoring real-time, otorisasi akun, manajemen sarpras, dan ekspor laporan Excel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
