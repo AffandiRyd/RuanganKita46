@@ -37,6 +37,7 @@ let bookingsCache: Booking[] = [];
 let notificationsCache: NotificationItem[] = [];
 let dbConfigMissing = false;
 let dbErrorMessage: string | null = null;
+let needsAdminSetupCache = false;
 let initialized = false;
 
 // Clean up any legacy session item from localStorage on module load
@@ -117,6 +118,10 @@ export const StorageService = {
     return dbConfigMissing;
   },
 
+  needsAdminSetup(): boolean {
+    return needsAdminSetupCache;
+  },
+
   getDatabaseError(): string | null {
     return dbErrorMessage;
   },
@@ -126,6 +131,7 @@ export const StorageService = {
     const prevTopId = notificationsCache[0]?.id;
     const res = await apiRequest<{
       currentUser: User | null;
+      needsAdminSetup?: boolean;
       categories: RoomCategoryItem[];
       rooms: Room[];
       bookings: Booking[];
@@ -144,6 +150,7 @@ export const StorageService = {
       // Token expired or invalid on server
       authToken = null;
     }
+    needsAdminSetupCache = Boolean(res.data.needsAdminSetup);
     currentUserCache = res.data.currentUser;
     categoriesCache = res.data.categories || [];
     roomsCache = res.data.rooms || [];
@@ -280,6 +287,37 @@ export const StorageService = {
       await this.syncAll();
     }
 
+    return {
+      success: true,
+      message: res.data.message,
+      user: res.data.user,
+    };
+  },
+
+  async setupFirstAdmin(params: {
+    name: string;
+    email: string;
+    identityNumber: string;
+    organization: string;
+    phone: string;
+    password: string;
+  }): Promise<{ success: boolean; message: string; user?: User }> {
+    const res = await apiRequest<{ user: User; token: string; message: string }>(
+      '/api/auth/setup-first-admin',
+      {
+        method: 'POST',
+        body: params,
+      }
+    );
+
+    if (!res.ok || !res.data) {
+      return { success: false, message: res.error || 'Gagal membuat akun Admin Sarpras.' };
+    }
+
+    authToken = res.data.token;
+    currentUserCache = res.data.user;
+    needsAdminSetupCache = false;
+    await this.syncAll();
     return {
       success: true,
       message: res.data.message,

@@ -32,7 +32,7 @@ export default function App() {
 
   // Modal States
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'first_admin'>('login');
   
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [bookingToEdit, setBookingToEdit] = useState<Booking | null>(null);
@@ -48,6 +48,7 @@ export default function App() {
   // Floating Toast State for Real-Time Event
   const [toastMessage, setToastMessage] = useState<{ title: string; message: string; type: string } | null>(null);
   const [dbMissingNotice, setDbMissingNotice] = useState<string | null>(null);
+  const [needsAdminSetup, setNeedsAdminSetup] = useState<boolean>(() => StorageService.needsAdminSetup());
 
   // Sync state with NeonDB backend & custom reactive events
   useEffect(() => {
@@ -60,6 +61,7 @@ export default function App() {
       setNotifications(StorageService.getNotifications());
       setTheme(StorageService.getTheme());
       setDbMissingNotice(StorageService.isDatabaseConfigMissing() ? StorageService.getDatabaseError() : null);
+      setNeedsAdminSetup(StorageService.needsAdminSetup());
     };
 
     const handleNotifUpdate = (event: Event) => {
@@ -104,7 +106,7 @@ export default function App() {
     };
   }, []);
 
-  const handleOpenAuth = (mode: 'login' | 'register' = 'login') => {
+  const handleOpenAuth = (mode: 'login' | 'register' | 'first_admin' = 'login') => {
     setAuthMode(mode);
     setIsAuthModalOpen(true);
   };
@@ -178,6 +180,27 @@ export default function App() {
                 {dbMissingNotice} Tambahkan variabel <code className="px-1.5 py-0.5 bg-amber-100 rounded font-mono">DATABASE_URL</code> dari neondb.com melalui menu <strong>Settings → Secrets</strong> lalu muat ulang halaman.
               </p>
             </div>
+          </div>
+        )}
+
+        {!dbMissingNotice && needsAdminSetup && !currentUser && (
+          <div className="mb-6 p-4 rounded-2xl bg-blue-50 border border-blue-200 text-blue-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+              <div>
+                <strong className="font-bold block text-sm">Database NeonDB Siap — Akun Admin Sarpras Belum Dibuat</strong>
+                <p className="mt-0.5 leading-relaxed">
+                  Belum ada akun Admin Sarpras di database. Buat akun Admin pertama Anda (misalnya <span className="font-mono font-semibold">ruki@smk.id</span>) untuk mulai mengisi kategori, ruangan, dan mengelola peminjaman.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleOpenAuth('first_admin')}
+              className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold shrink-0 transition cursor-pointer shadow-xs"
+            >
+              Buat Akun Admin Sarpras
+            </button>
           </div>
         )}
 
@@ -273,6 +296,7 @@ export default function App() {
         }}
         theme={theme}
         initialMode={authMode}
+        needsAdminSetup={needsAdminSetup}
       />
 
       <BookingModal

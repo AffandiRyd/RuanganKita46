@@ -11,12 +11,18 @@ import type {
   BookingStatus,
   NotificationCategory,
 } from '../types/index.ts';
-import { SEED_CATEGORIES, SEED_ROOMS, SEED_USERS } from './seedData.ts';
 
 export class MissingDatabaseConfigError extends Error {
   constructor(message = 'DATABASE_URL belum dikonfigurasi pada Secrets server.') {
     super(message);
     this.name = 'MissingDatabaseConfigError';
+  }
+}
+
+export class InvalidDatabaseConfigError extends Error {
+  constructor(message = 'Format DATABASE_URL tidak valid. Salin connection string postgresql://... dari neondb.com.') {
+    super(message);
+    this.name = 'InvalidDatabaseConfigError';
   }
 }
 
@@ -27,10 +33,48 @@ let cachedClient: NeonSqlClient | null = null;
 let initPromise: Promise<void> | null = null;
 let initializedForUrl: string | null = null;
 
+export function normalizeDatabaseUrl(rawInput: string | undefined): string {
+  let cleaned = (rawInput || '').trim();
+  if (!cleaned) return '';
+
+  // Strip accidental "DATABASE_URL=" prefix
+  if (/^DATABASE_URL\s*=/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^DATABASE_URL\s*=/i, '').trim();
+  }
+
+  // Strip accidental "psql " prefix from Neon dashboard snippet
+  if (/^psql\s+/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^psql\s+/i, '').trim();
+  }
+
+  // Strip matching outer single or double quotes
+  if (
+    (cleaned.startsWith("'") && cleaned.endsWith("'")) ||
+    (cleaned.startsWith('"') && cleaned.endsWith('"'))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  return cleaned;
+}
+
 export function getSqlClient(): NeonSqlClient {
-  const url = (process.env.DATABASE_URL || '').trim();
+  const url = normalizeDatabaseUrl(process.env.DATABASE_URL);
   if (!url) {
     throw new MissingDatabaseConfigError();
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      throw new InvalidDatabaseConfigError(
+        'Format DATABASE_URL harus diawali postgresql:// atau postgres:// dari neondb.com.'
+      );
+    }
+  } catch (err) {
+    if (err instanceof InvalidDatabaseConfigError) throw err;
+    throw new InvalidDatabaseConfigError(
+      'Format DATABASE_URL tidak valid. Pastikan hanya memasukkan URL postgresql://... dari neondb.com tanpa karakter tambahan.'
+    );
   }
   if (!cachedClient || cachedUrl !== url) {
     cachedClient = neon(url);
@@ -62,7 +106,7 @@ export function getJakartaNow(): { dateStr: string; timeStr: string } {
 
 export async function ensureDbInitialized(): Promise<NeonSqlClient> {
   const sql = getSqlClient();
-  const currentUrl = (process.env.DATABASE_URL || '').trim();
+  const currentUrl = normalizeDatabaseUrl(process.env.DATABASE_URL);
 
   if (initializedForUrl === currentUrl) {
     return sql;
@@ -170,70 +214,6 @@ export async function ensureDbInitialized(): Promise<NeonSqlClient> {
 
       await sql.query(`CREATE INDEX IF NOT EXISTS idx_bookings_lookup ON bookings (room_id, date, status);`);
       await sql.query(`CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));`);
-
-      // Seed initial categories, rooms, and baseline users only once
-      const seedRow = (await sql.query(
-        `SELECT value FROM app_settings WHERE key = $1 LIMIT 1;`,
-        ['seeded_v1']
-      )) as Array<{ value: unknown }>;
-
-      if (seedRow.length === 0) {
-        const existingCats = (await sql.query(`SELECT COUNT(*)::int AS cnt FROM categories;`)) as Array<{ cnt: number }>;
-        if ((existingCats[0]?.cnt || 0) === 0) {
-          for (let i = 0; i < SEED_CATEGORIES.length; i++) {
-            const c = SEED_CATEGORIES[i];
-            await sql.query(
-              `INSERT INTO categories (id, name, icon, description, sort_order)
-               VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING;`,
-              [c.id, c.name, c.icon || '🏷️', c.description || '', i]
-            );
-          }
-        }
-
-        const existingRooms = (await sql.query(`SELECT COUNT(*)::int AS cnt FROM rooms;`)) as Array<{ cnt: number }>;
-        if ((existingRooms[0]?.cnt || 0) === 0) {
-          for (const r of SEED_ROOMS) {
-            await sql.query(
-              `INSERT INTO rooms (id, code, name, category, floor, building, capacity, facilities, image_url, status, pic_name, pic_phone, description)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13)
-               ON CONFLICT (id) DO NOTHING;`,
-              [
-                r.id,
-                r.code,
-                r.name,
-                r.category,
-                r.floor,
-                r.building,
-                r.capacity,
-                JSON.stringify(r.facilities || []),
-                r.imageUrl || '',
-                r.status,
-                r.picName,
-                r.picPhone,
-                r.description || '',
-              ]
-            );
-          }
-        }
-
-        const existingUsers = (await sql.query(`SELECT COUNT(*)::int AS cnt FROM users;`)) as Array<{ cnt: number }>;
-        if ((existingUsers[0]?.cnt || 0) === 0) {
-          for (const u of SEED_USERS) {
-            await sql.query(
-              `INSERT INTO users (id, name, email, identity_number, password_hash, role, organization, phone, status, created_at)
-               VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, $9::timestamptz)
-               ON CONFLICT (id) DO NOTHING;`,
-              [u.id, u.name, u.email, u.identityNumber, u.role, u.organization, u.phone, u.status, u.createdAt]
-            );
-          }
-        }
-
-        await sql.query(
-          `INSERT INTO app_settings (key, value) VALUES ($1, $2::jsonb)
-           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;`,
-          ['seeded_v1', JSON.stringify({ seededAt: new Date().toISOString() })]
-        );
-      }
 
       initializedForUrl = currentUrl;
     })().catch((err) => {

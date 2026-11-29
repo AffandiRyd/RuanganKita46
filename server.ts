@@ -8,6 +8,7 @@ import type { Request, Response, NextFunction } from 'express';
 import {
   ensureDbInitialized,
   MissingDatabaseConfigError,
+  InvalidDatabaseConfigError,
   mapUserRow,
   mapCategoryRow,
   mapRoomRow,
@@ -137,15 +138,21 @@ async function requireAdmin(req: AuthedRequest, res: Response, next: NextFunctio
 }
 
 function handleApiError(err: unknown, res: Response): void {
-  if (err instanceof MissingDatabaseConfigError) {
+  if (err instanceof MissingDatabaseConfigError || err instanceof InvalidDatabaseConfigError) {
     res.status(503).json({
-      error: 'DATABASE_URL belum dikonfigurasi. Tambahkan connection string neondb.com di Settings -> Secrets.',
+      error: err.message,
       needsDatabaseConfig: true,
     });
     return;
   }
-  console.error('API/Database error:', err);
-  res.status(500).json({ error: 'Terjadi kesalahan pada server database. Silakan coba lagi.' });
+  const errObj = err as { code?: string; message?: string } | null;
+  const code = errObj?.code ? String(errObj.code) : '';
+  const msg = errObj?.message ? String(errObj.message) : '';
+  console.error('API/Database error:', code || 'UNKNOWN', msg.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, '[REDACTED_URL]'));
+  res.status(500).json({
+    error: 'Terjadi kesalahan pada server database. Silakan coba lagi.',
+    ...(code ? { errorCode: code } : {}),
+  });
 }
 
 async function startServer() {
@@ -163,15 +170,17 @@ async function startServer() {
       const authUser = await loadAuthUserFromToken(req);
       const currentUser = authUser?.user || null;
 
-      const [catRows, roomRows, bookingRows, notifRows] = await Promise.all([
+      const [catRows, roomRows, bookingRows, notifRows, adminCountRows] = await Promise.all([
         sql.query(`SELECT * FROM categories ORDER BY sort_order ASC, created_at ASC;`),
         sql.query(`SELECT * FROM rooms ORDER BY created_at DESC;`),
         sql.query(`SELECT * FROM bookings ORDER BY date DESC, start_time ASC, created_at DESC;`),
         sql.query(`SELECT * FROM notifications ORDER BY created_at DESC;`),
+        sql.query(`SELECT COUNT(*)::int AS cnt FROM users WHERE role = 'ADMIN';`),
       ]);
 
       const categories = (catRows as Array<Record<string, any>>).map(mapCategoryRow);
       const rooms = (roomRows as Array<Record<string, any>>).map(mapRoomRow);
+      const needsAdminSetup = ((adminCountRows as Array<{ cnt: number }>)[0]?.cnt ?? 0) === 0;
 
       // Protect sensitive phone numbers from unauthenticated guests
       const bookings = (bookingRows as Array<Record<string, any>>).map((row) => {
@@ -206,6 +215,7 @@ async function startServer() {
 
       res.json({
         currentUser,
+        needsAdminSetup,
         categories,
         rooms,
         bookings,
@@ -338,6 +348,76 @@ async function startServer() {
         user,
         token,
         message: 'Kata sandi berhasil diaktifkan! Anda telah masuk ke sistem.',
+      });
+    } catch (err) {
+      handleApiError(err, res);
+    }
+  });
+
+  // One-time atomic initialization for the very first Admin Sarpras when no ADMIN exists yet
+  app.post('/api/auth/setup-first-admin', async (req: Request, res: Response) => {
+    try {
+      const sql = await ensureDbInitialized();
+      const adminCountRows = (await sql.query(
+        `SELECT COUNT(*)::int AS cnt FROM users WHERE role = 'ADMIN';`
+      )) as Array<{ cnt: number }>;
+      if ((adminCountRows[0]?.cnt ?? 0) > 0) {
+        res.status(403).json({
+          error: 'Akun Admin Sarpras sudah terdaftar di sistem. Silakan masuk menggunakan akun Admin yang ada.',
+        });
+        return;
+      }
+
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+      const identityNumber = typeof req.body?.identityNumber === 'string' ? req.body.identityNumber.trim() : '';
+      const organization =
+        typeof req.body?.organization === 'string' && req.body.organization.trim()
+          ? req.body.organization.trim()
+          : 'Wakasek Bidang Sarana & Prasarana';
+      const phone =
+        typeof req.body?.phone === 'string' && req.body.phone.trim() ? req.body.phone.trim() : '-';
+      const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+      if (!name || !email || !identityNumber) {
+        res.status(400).json({ error: 'Nama Admin, Email, dan NIP/ID wajib diisi.' });
+        return;
+      }
+      if (password.length < 6) {
+        res.status(400).json({ error: 'Kata sandi Admin minimal harus 6 karakter.' });
+        return;
+      }
+
+      const dup = (await sql.query(
+        `SELECT id FROM users WHERE LOWER(email) = LOWER($1) OR identity_number = $2 LIMIT 1;`,
+        [email, identityNumber]
+      )) as Array<{ id: string }>;
+      if (dup.length > 0) {
+        res.status(409).json({ error: 'Email atau NIP/ID tersebut sudah terdaftar di sistem.' });
+        return;
+      }
+
+      const id = `usr-admin-${Date.now()}`;
+      const passwordHash = hashPassword(password);
+      const inserted = (await sql.query(
+        `INSERT INTO users (id, name, email, identity_number, password_hash, role, organization, phone, status)
+         SELECT $1, $2, $3, $4, $5, 'ADMIN', $6, $7, 'DISETUJUI'
+         WHERE NOT EXISTS (SELECT 1 FROM users WHERE role = 'ADMIN')
+         RETURNING *;`,
+        [id, name, email, identityNumber, passwordHash, organization, phone]
+      )) as DbUserRow[];
+
+      if (inserted.length === 0) {
+        res.status(403).json({ error: 'Akun Admin Sarpras sudah dibuat sebelumnya.' });
+        return;
+      }
+
+      const adminUser = mapUserRow(inserted[0]);
+      const token = signSessionToken(adminUser.id, adminUser.role);
+      res.status(201).json({
+        user: adminUser,
+        token,
+        message: `Akun Admin Sarpras (${adminUser.email}) berhasil disimpan ke NeonDB dan aktif!`,
       });
     } catch (err) {
       handleApiError(err, res);

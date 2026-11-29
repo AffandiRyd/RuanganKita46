@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { X, Calendar, Clock, AlertTriangle, CheckCircle2, ShieldCheck, Plus, Info, FileText } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Calendar, Clock, AlertTriangle, CheckCircle2, ShieldCheck, Info } from 'lucide-react';
 import { Room, Booking, User, ThemeType } from '../types';
 import { StorageService } from '../services/storage';
 import { THEMES } from './ThemeConfig';
@@ -24,6 +24,15 @@ const ADDITIONAL_EQUIPMENT = [
   'Kamera Tripod Dokumentasi',
 ];
 
+function getJakartaTodayStr(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 export const BookingModal: React.FC<BookingModalProps> = ({
   isOpen,
   onClose,
@@ -34,11 +43,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onSuccess,
   theme,
 }) => {
-  const themeConfig = THEMES[theme] || THEMES.navy;
-  const todayStr = new Date().toISOString().split('T')[0];
+  const _themeConfig = THEMES[theme] || THEMES.navy;
+  void _themeConfig;
 
   const [roomId, setRoomId] = useState<string>('');
-  const [date, setDate] = useState<string>(todayStr);
+  const [date, setDate] = useState<string>(() => getJakartaTodayStr());
   const [startTime, setStartTime] = useState<string>('08:00');
   const [endTime, setEndTime] = useState<string>('11:00');
   const [purpose, setPurpose] = useState<string>('');
@@ -51,8 +60,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Initialize values when opening
+  const wasOpenRef = useRef(false);
+
+  // Initialize values ONLY when modal transitions from closed to open
   useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+
+    if (wasOpenRef.current) {
+      return;
+    }
+    wasOpenRef.current = true;
+
+    const todayStr = getJakartaTodayStr();
     if (bookingToEdit) {
       setRoomId(bookingToEdit.roomId);
       setDate(bookingToEdit.date);
@@ -73,14 +95,28 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setAttendeeCount(selectedRoom.capacity > 30 ? 30 : selectedRoom.capacity);
       setAdditionalItems([]);
       setNotes('');
-    } else if (rooms.length > 0) {
-      setRoomId(rooms[0].id);
+    } else {
+      const firstRoom = rooms[0];
+      setRoomId(firstRoom ? firstRoom.id : '');
       setDate(todayStr);
       setStartTime('08:00');
       setEndTime('11:00');
+      setPurpose('');
+      setSupervisorName('');
+      setAttendeeCount(firstRoom ? (firstRoom.capacity > 30 ? 30 : firstRoom.capacity) : 30);
+      setAdditionalItems([]);
+      setNotes('');
     }
     setErrorMessage(null);
-  }, [bookingToEdit, selectedRoom, rooms, isOpen]);
+    setIsSubmitting(false);
+  }, [isOpen, bookingToEdit, selectedRoom, rooms]);
+
+  // If rooms finished loading after modal opened and no roomId is selected yet, select first room without touching other inputs
+  useEffect(() => {
+    if (isOpen && !roomId && rooms.length > 0 && !bookingToEdit && !selectedRoom) {
+      setRoomId(rooms[0].id);
+    }
+  }, [isOpen, roomId, rooms, bookingToEdit, selectedRoom]);
 
   // Real-time conflict checking whenever roomId, date, startTime, or endTime changes
   useEffect(() => {

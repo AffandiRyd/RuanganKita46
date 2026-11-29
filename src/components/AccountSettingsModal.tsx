@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Mail, Lock, Eye, EyeOff, KeyRound, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { User } from '../types';
 import { StorageService } from '../services/storage';
@@ -29,19 +29,26 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   const [successMsg, setSuccessMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (isOpen && currentUser) {
-      setEmail(currentUser.email || '');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setShowCurrentPass(false);
-      setShowNewPass(false);
-      setShowConfirmPass(false);
-      setErrorMsg('');
-      setSuccessMsg('');
-      setIsSubmitting(false);
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
     }
+    if (wasOpenRef.current || !currentUser) return;
+    wasOpenRef.current = true;
+
+    setEmail(currentUser.email || '');
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowCurrentPass(false);
+    setShowNewPass(false);
+    setShowConfirmPass(false);
+    setErrorMsg('');
+    setSuccessMsg('');
+    setIsSubmitting(false);
   }, [isOpen, currentUser]);
 
   if (!isOpen || !currentUser) return null;
