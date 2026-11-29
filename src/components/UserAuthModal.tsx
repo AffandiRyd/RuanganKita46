@@ -428,9 +428,6 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
                     {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  (Password terenkripsi dengan standard bcrypt & session JWT aman)
-                </p>
               </div>
 
               <button

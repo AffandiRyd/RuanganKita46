@@ -20,7 +20,6 @@ interface NavbarProps {
   onOpenAuth: (mode?: 'login' | 'register') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
-  onOpenTechModal: () => void;
   onOpenAccountSettings?: () => void;
   notifications: NotificationItem[];
   theme: ThemeType;

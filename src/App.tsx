@@ -9,10 +9,9 @@ import { UserAuthModal } from './components/UserAuthModal';
 import { BookingModal } from './components/BookingModal';
 import { RoomDetailModal } from './components/RoomDetailModal';
 import { NotificationCenter } from './components/NotificationCenter';
-import { GolangDbModal } from './components/GolangDbModal';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { THEMES } from './components/ThemeConfig';
-import { Bell, ShieldCheck, CheckCircle2, AlertCircle, Info, ExternalLink } from 'lucide-react';
+import { Bell, ShieldCheck, CheckCircle2, AlertCircle, Info } from 'lucide-react';
 
 export default function App() {
   // Application Data States
@@ -42,7 +41,6 @@ export default function App() {
   const [selectedRoomForDetail, setSelectedRoomForDetail] = useState<Room | null>(null);
 
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [isTechModalOpen, setIsTechModalOpen] = useState(false);
   const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
 
   // Floating Toast State for Real-Time Event
@@ -162,7 +160,6 @@ export default function App() {
         onOpenAuth={handleOpenAuth}
         onLogout={handleLogout}
         onOpenNotifications={() => setIsNotificationOpen(true)}
-        onOpenTechModal={() => setIsTechModalOpen(true)}
         onOpenAccountSettings={() => setIsAccountSettingsOpen(true)}
         notifications={notifications}
         theme={theme}
@@ -245,7 +242,7 @@ export default function App() {
       {/* Footer */}
       <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 text-xs py-10 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-slate-800/80">
+          <div className="pb-6 border-b border-slate-800/80">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-white font-bold text-base">
                 <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
@@ -255,28 +252,11 @@ export default function App() {
                 Sistem Informasi & Manajemen Peminjaman Ruang Kelas, Laboratorium Kejuruan, dan Aula Serbaguna SMK Negeri 46 Jakarta Timur.
               </p>
             </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setIsTechModalOpen(true)}
-                className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded-xl font-mono text-xs border border-slate-700 flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <span>Spesifikasi Golang & NeonDB 5432</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
-            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-500 gap-2">
             <div>
               © 2026 Tim Sarana dan Prasarana SMK Negeri 46 Jakarta. Jl. Cipinang Muara I, Jatinegara, Jakarta Timur.
-            </div>
-            <div className="flex items-center gap-4">
-              <span>Keamanan JWT & Anti-SQL Injection</span>
-              <span>•</span>
-              <span>PostgreSQL Port 5432</span>
-              <span>•</span>
-              <span>Export XLSX Ready</span>
             </div>
           </div>
         </div>
@@ -331,11 +311,6 @@ export default function App() {
         isOpen={isNotificationOpen}
         onClose={() => setIsNotificationOpen(false)}
         notifications={notifications}
-      />
-
-      <GolangDbModal
-        isOpen={isTechModalOpen}
-        onClose={() => setIsTechModalOpen(false)}
       />
 
       <AccountSettingsModal
