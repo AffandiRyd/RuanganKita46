@@ -295,23 +295,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
-          {errorMessage && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {conflictWarning && (
-            <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <strong>Peringatan Jadwal:</strong>
-                <p>{conflictWarning}</p>
-              </div>
-            </div>
-          )}
-
           {/* Room Selection */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -486,6 +469,23 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </p>
             </div>
           </div>
+
+          {conflictWarning && (
+            <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <strong>Peringatan Jadwal:</strong>
+                <p>{conflictWarning}</p>
+              </div>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
 
           {/* Footer Submit */}
           <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
